@@ -1,0 +1,13 @@
+# Python / 脚本文件，不需要在 GitHub Pages 中
+*.py
+*.pyc
+__pycache__/
+
+# 瓦片文件（已不再使用）
+lu_tiles/
+.env
+
+# 系统文件
+.DS_Store
+Thumbs.db
+*.tmp

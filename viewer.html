@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>土地利用优化结果查看器</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:'Microsoft YaHei',sans-serif;overflow:hidden}
+#map{width:100vw;height:100vh;background:#333}
+/* ---- 顶部控制栏 ---- */
+#toolbar{position:absolute;top:8px;left:8px;z-index:1000;
+  background:rgba(255,255,255,0.95);border-radius:8px;
+  box-shadow:0 2px 10px rgba(0,0,0,0.18);padding:10px 14px;
+  display:flex;align-items:center;gap:10px;font-size:13px;flex-wrap:wrap}
+#toolbar label{font-weight:bold;white-space:nowrap;color:#333}
+#toolbar select{padding:4px 8px;border-radius:4px;border:1px solid #ccc;
+  font-size:13px;min-width:160px;background:#fff}
+#toolbar select:focus{outline:none;border-color:#4a90d9}
+.btn-img{display:inline-block;padding:4px 12px;border-radius:4px;
+  border:1px solid #4a90d9;color:#4a90d9;cursor:pointer;
+  font-size:13px;font-weight:bold;background:#fff;margin-left:4px}
+.btn-img:hover{background:#4a90d9;color:#fff}
+/* ---- 右侧信息面板 ---- */
+#panel{position:absolute;top:8px;right:8px;z-index:1000;
+  background:rgba(255,255,255,0.95);border-radius:8px;
+  box-shadow:0 2px 10px rgba(0,0,0,0.18);padding:10px 14px;
+  max-width:310px;font-size:12px;max-height:calc(100vh - 30px);overflow-y:auto}
+#panel h4{margin:4px 0;font-size:13px;color:#4a90d9}
+#parcel-info table{width:100%;border-collapse:collapse}
+#parcel-info td{padding:2px 3px;border-bottom:1px solid #eee}
+#parcel-info td.lbl{color:#777;white-space:nowrap}
+#parcel-info td.val{text-align:right;font-weight:bold}
+.popup-gc{display:inline-block;padding:2px 7px;border-radius:8px;
+  color:#fff;font-weight:bold;font-size:11px;margin-bottom:3px}
+/* ---- 图例 ---- */
+#legend-box{position:absolute;bottom:30px;right:10px;z-index:1000;
+  background:rgba(255,255,255,0.93);border-radius:8px;
+  box-shadow:0 2px 10px rgba(0,0,0,0.18);padding:10px 14px;font-size:12px}
+#legend-box h5{margin:0 0 6px;font-size:12px}
+.ramp-row{display:flex;align-items:center;gap:6px;margin:2px 0}
+.ramp-swatch{width:20px;height:14px;border-radius:2px;border:1px solid #999;flex-shrink:0}
+.ramp-label{white-space:nowrap}
+/* ---- 拖放区域 ---- */
+#drop-zone{position:absolute;top:0;left:0;width:100%;height:100%;
+  display:flex;align-items:center;justify-content:center;z-index:3000;
+  background:rgba(0,0,0,0.65);color:#fff;font-size:20px;cursor:pointer;flex-direction:column}
+#drop-zone span.sub{font-size:14px;opacity:0.7;margin-top:6px}
+#drop-zone.hidden{display:none}
+.hint{font-size:10px;color:#aaa;margin-top:6px}
+/* ---- 图片画廊面板 ---- */
+#gallery-overlay{position:fixed;top:0;left:0;width:100%;height:100%;
+  z-index:5000;background:rgba(0,0,0,0.5);display:none}
+#gallery-overlay.show{display:flex;align-items:center;justify-content:center}
+#gallery-panel{background:#fff;border-radius:10px;box-shadow:0 4px 24px rgba(0,0,0,0.3);
+  width:90vw;max-width:900px;max-height:85vh;overflow-y:auto;padding:16px 20px;
+  position:relative}
+#gallery-panel h3{margin:0 0 12px;font-size:16px;color:#333;border-bottom:2px solid #4a90d9;padding-bottom:6px}
+.gallery-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));
+  gap:10px}
+.gallery-thumb{cursor:pointer;border-radius:4px;overflow:hidden;
+  border:2px solid transparent;transition:border-color 0.2s}
+.gallery-thumb:hover{border-color:#4a90d9}
+.gallery-thumb img{width:100%;height:140px;object-fit:cover;display:block}
+.gallery-thumb .cap{font-size:11px;text-align:center;padding:4px;color:#555;background:#f8f8f8}
+#gallery-close{position:absolute;top:10px;right:14px;font-size:24px;
+  cursor:pointer;color:#999;line-height:1;border:none;background:none}
+#gallery-close:hover{color:#333}
+/* ---- 灯箱 ---- */
+#lightbox{position:fixed;top:0;left:0;width:100%;height:100%;
+  z-index:6000;background:rgba(0,0,0,0.85);display:none;
+  align-items:center;justify-content:center;flex-direction:column}
+#lightbox.show{display:flex}
+#lightbox img{max-width:92vw;max-height:85vh;border-radius:6px;box-shadow:0 4px 30px rgba(0,0,0,0.5)}
+#lightbox .lb-cap{color:#ccc;font-size:14px;margin-top:10px}
+#lightbox .lb-close{position:absolute;top:16px;right:24px;
+  font-size:36px;color:#fff;cursor:pointer;background:none;border:none}
+#lightbox .lb-nav{position:absolute;top:50%;transform:translateY(-50%);
+  font-size:48px;color:rgba(255,255,255,0.7);cursor:pointer;
+  background:none;border:none;padding:10px 16px}
+#lightbox .lb-nav:hover{color:#fff}
+#lightbox .lb-prev{left:10px}
+#lightbox .lb-next{right:10px}
+</style>
+</head>
+<body>
+
+<div id="drop-zone">
+  <div>拖放 GeoJSON 到此处加载</div>
+  <span class="sub">或点击选择文件</span>
+  <input type="file" id="file-input" accept=".geojson,.json" style="display:none">
+</div>
+
+<div id="map"></div>
+
+<div id="toolbar">
+  <label>着色字段：</label>
+  <select id="field-selector">
+    <option value="OPT_LU">地类分配结果</option>
+    <option value="BID_RENT">竞租总值 BID_RENT</option>
+    <option value="IND_PROFIT">产业基准利润 IND_PROFIT</option>
+    <option value="TC_COST">运输成本 TC_COST</option>
+    <option value="AGGLOM_V">集聚效应 AGGLOM_V</option>
+    <option value="RES_WTP">居民支付意愿 RES_WTP</option>
+    <option value="COMM_COST">通勤成本 COMM_COST</option>
+    <option value="SERV_BEN">公共服务效益 SERV_BEN</option>
+    <option value="GRN_BEN">绿地效益 GRN_BEN</option>
+    <option value="GRN_AREA">面积生态值 GRN_AREA</option>
+    <option value="GRN_ACC">可达生态值 GRN_ACC</option>
+    <option value="POP_DENS">人口密度 POP_DENS</option>
+    <option value="COMM_KM">通勤距离 COMM_KM</option>
+  </select>
+  <span class="btn-img" id="btn-gallery">成本指标图</span>
+</div>
+
+<div id="panel">
+  <h4>地块详情</h4>
+  <div id="parcel-info">点击地块查看</div>
+  <div class="hint">点击图斑查看全部指标<br>切换上方字段可全局着色</div>
+</div>
+
+<div id="legend-box">
+  <h5 id="legend-title">图例</h5>
+  <div id="legend-content"></div>
+</div>
+
+<!-- 图片画廊面板 -->
+<div id="gallery-overlay">
+  <div id="gallery-panel">
+    <button id="gallery-close">&times;</button>
+    <h3>成本指标图纸</h3>
+    <div class="gallery-grid" id="gallery-grid"></div>
+  </div>
+</div>
+
+<!-- 灯箱 -->
+<div id="lightbox">
+  <button class="lb-close" id="lb-close">&times;</button>
+  <button class="lb-nav lb-prev" id="lb-prev">&lsaquo;</button>
+  <button class="lb-nav lb-next" id="lb-next">&rsaquo;</button>
+  <img id="lb-img" src="" alt="">
+  <div class="lb-cap" id="lb-cap"></div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+// ========== 自然断点 (Jenks) ==========
+function jenksNaturalBreaks(values, k) {
+  if (values.length === 0) return [];
+  const sorted = values.slice().sort((a, b) => a - b);
+  const n = sorted.length;
+  if (n < k) {
+    const r = [];
+    for (let i = 0; i <= n; i++) r.push(i < n ? sorted[i] : sorted[n - 1] + 1);
+    while (r.length < k + 1) r.push(r[r.length - 1] + 1);
+    return r;
+  }
+  const ssd = new Array(n);
+  for (let i = 0; i < n; i++) {
+    ssd[i] = new Array(n);
+    let sum = 0, sum2 = 0;
+    for (let j = i; j < n; j++) {
+      sum += sorted[j];
+      sum2 += sorted[j] * sorted[j];
+      ssd[i][j] = sum2 - (sum * sum) / (j - i + 1);
+    }
+  }
+  const dp = new Array(n + 1);
+  const bk = new Array(n + 1);
+  for (let i = 0; i <= n; i++) {
+    dp[i] = new Array(k + 1).fill(Infinity);
+    bk[i] = new Array(k + 1).fill(0);
+  }
+  dp[0][0] = 0;
+  for (let m = 1; m <= k; m++) {
+    for (let i = m; i <= n; i++) {
+      for (let j = m - 1; j < i; j++) {
+        const cost = dp[j][m - 1] + ssd[j][i - 1];
+        if (cost < dp[i][m]) { dp[i][m] = cost; bk[i][m] = j; }
+      }
+    }
+  }
+  const breaks = [sorted[0]];
+  let pos = n;
+  const idxs = [];
+  for (let m = k; m >= 1; m--) { idxs.unshift(bk[pos][m]); pos = bk[pos][m]; }
+  idxs.shift();
+  for (let idx of idxs) { if (idx < n) breaks.push(sorted[idx]); }
+  breaks.push(sorted[n - 1] + 1e-6);
+  return breaks;
+}
+
+const RAMP5 = ['#ffffcc','#a1dab4','#41b6c4','#2c7fb8','#253494'];
+const IND_COLORS = ['#e67e22','#d35400','#e74c3c','#c0392b','#f39c12',
+  '#f1c40f','#d4ac0d','#16a085','#1abc9c','#27ae60','#2ecc71',
+  '#3498db','#2980b9','#8e44ad','#9b59b6','#34495e','#2c3e50'];
+
+function valToColor(val, breaks) {
+  if (val == null || val <= -9990) return '#cccccc';
+  for (let i = 0; i < breaks.length - 1; i++) {
+    if (val < breaks[i + 1]) return RAMP5[Math.min(i, 4)];
+  }
+  return RAMP5[4];
+}
+
+// ========== 地图 ==========
+const map = L.map('map', { zoomControl: true });
+L.tileLayer('https://webst0{s}.is.autonavi.com/appmaptile?style=6&x={x}&y={y}&z={z}', {
+  subdomains: ['1','2','3','4'], maxZoom: 18, attribution: '高德'
+}).addTo(map);
+
+// ========== 全局状态 ==========
+let geoLayer = null;
+let allFeatures = [];
+let allValues = {};
+let currentField = 'OPT_LU';
+
+function loadGeoJSON(geojson) {
+  allFeatures = geojson.features;
+  allValues = {};
+  const numericFields = ['BID_RENT','IND_PROFIT','TC_COST','AGGLOM_V',
+    'RES_WTP','COMM_COST','SERV_BEN','GRN_BEN','GRN_AREA','GRN_ACC',
+    'POP_DENS','COMM_KM'];
+  for (const f of numericFields) {
+    const vals = [];
+    for (const feat of allFeatures) {
+      const v = feat.properties[f];
+      if (v != null && v > -9990) vals.push(v);
+    }
+    allValues[f] = vals;
+  }
+  const breaks = {};
+  for (const f of numericFields) {
+    breaks[f] = jenksNaturalBreaks(allValues[f], 5);
+  }
+  allValues._breaks = breaks;
+  renderLayer();
+  if (geoLayer) {
+    try {
+      const b = geoLayer.getBounds();
+      if (b.isValid()) map.fitBounds(b, { padding: [10, 10] });
+    } catch(e) {}
+  }
+}
+
+function classifyOptLU(p) {
+  const lu = String(p.OPT_LU || '');
+  const gc = p.OPT_GC;
+  if (lu.startsWith('现状')) return 'statusquo';
+  if (lu === '耕地') return 'fallback';
+  if (lu === '居住') return 'living';
+  if (lu === '绿地') return 'green';
+  if (gc >= 101 && gc <= 131) return 'industry';
+  if ([1,2,3,6,7,11].includes(parseInt(gc))) return 'statusquo';
+  if (gc === 9) return 'green';
+  if (gc === 13) return 'living';
+  return 'fallback';
+}
+
+function getCatColor(feat) {
+  const p = feat.properties;
+  const cat = classifyOptLU(p);
+  const colors = { statusquo:'#aaaaaa', industry:'#e67e22', living:'#3498db', green:'#27ae60', fallback:'#f1c40f' };
+  if (cat === 'industry') {
+    const gc = p.OPT_GC;
+    const idx = ((gc - 101) % IND_COLORS.length + IND_COLORS.length) % IND_COLORS.length;
+    return IND_COLORS[idx];
+  }
+  return colors[cat] || '#888888';
+}
+
+function renderLayer() {
+  if (geoLayer) map.removeLayer(geoLayer);
+  const field = currentField;
+  const breaks = allValues._breaks?.[field];
+  geoLayer = L.geoJSON({ type:'FeatureCollection', features:allFeatures }, {
+    style:(feature) => {
+      const p = feature.properties;
+      if (field === 'OPT_LU') {
+        return { fillColor:getCatColor(feature), color:'#444', weight:1, fillOpacity:0.75 };
+      }
+      return { fillColor:valToColor(p[field], breaks), color:'#444', weight:0.8, fillOpacity:0.75 };
+    },
+    onEachFeature:(feature, layer) => {
+      layer.bindTooltip((l) => { const p=l.feature.properties; return `<b>${p.OPT_LU||'?'}</b> GC=${p.OPT_GC}`; }, { sticky:true, direction:'top' });
+      layer.on('click', () => showParcelInfo(feature.properties));
+    }
+  }).addTo(map);
+  updateLegend(field, breaks);
+}
+
+document.getElementById('field-selector').addEventListener('change', function(e) {
+  currentField = e.target.value;
+  renderLayer();
+  updateLegend(currentField, allValues._breaks?.[currentField]);
+});
+
+// ========== 地块信息面板 ==========
+function showParcelInfo(p) {
+  const cat = classifyOptLU(p);
+  const catColors = { statusquo:'#aaa', industry:'#e67e22', living:'#3498db', green:'#27ae60', fallback:'#f1c40f' };
+  const badgeStyle = `background:${catColors[cat]||'#888'};color:#fff`;
+  const indicators = [
+    ['POP_DENS','人口密度','人/ha',1], ['COMM_KM','通勤距离','km',2],
+    ['BID_RENT','竞租总值','万元/ha',1], ['IND_PROFIT','产业基准利润','万元/ha',1],
+    ['TC_COST','运输成本','万元/ha',2], ['AGGLOM_V','集聚效应','万元/ha',2],
+    ['RES_WTP','居民支付意愿','万元/ha',1], ['COMM_COST','通勤成本','万元/ha',2],
+    ['SERV_BEN','公共服务效益','万元/ha',1], ['GRN_BEN','绿地效益','万元/ha',1],
+    ['GRN_AREA','面积生态值','万元/ha',1], ['GRN_ACC','可达生态值','万元/ha',2],
+  ];
+  let html = `<span class="popup-gc" style="${badgeStyle}">GC ${p.OPT_GC} — ${p.OPT_LU||'?'}</span><table>`;
+  for (const [f,lbl,u,d] of indicators) {
+    const v = p[f]; const disp = (v!=null && v>-9990) ? v.toFixed(d) : '—';
+    html += `<tr><td class="lbl">${lbl}</td><td class="val">${disp} ${u}</td></tr>`;
+  }
+  html += '</table>';
+  document.getElementById('parcel-info').innerHTML = html;
+}
+
+// ========== 图例 ==========
+function updateLegend(field, breaks) {
+  const title = document.getElementById('legend-title');
+  const content = document.getElementById('legend-content');
+  const sel = document.getElementById('field-selector');
+  title.textContent = sel.options[sel.selectedIndex].text;
+  if (field === 'OPT_LU') {
+    content.innerHTML = `
+      <div class="ramp-row"><span class="ramp-swatch" style="background:#aaaaaa"></span><span class="ramp-label">不可变 (现状)</span></div>
+      <div class="ramp-row"><span class="ramp-swatch" style="background:#e67e22"></span><span class="ramp-label">新增产业</span></div>
+      <div class="ramp-row"><span class="ramp-swatch" style="background:#3498db"></span><span class="ramp-label">新增居住</span></div>
+      <div class="ramp-row"><span class="ramp-swatch" style="background:#27ae60"></span><span class="ramp-label">新增绿地</span></div>
+      <div class="ramp-row"><span class="ramp-swatch" style="background:#f1c40f"></span><span class="ramp-label">耕地兜底</span></div>`;
+    return;
+  }
+  if (!breaks || breaks.length < 2) { content.innerHTML='<span style="color:#999">无有效数据</span>'; return; }
+  let html = '';
+  for (let i = 0; i < breaks.length - 1; i++) {
+    html += `<div class="ramp-row"><span class="ramp-swatch" style="background:${RAMP5[Math.min(i,4)]}"></span>
+      <span class="ramp-label">${breaks[i].toFixed(1)} ~ ${breaks[i+1].toFixed(1)}</span></div>`;
+  }
+  content.innerHTML = html;
+}
+
+// ========== 拖放加载 ==========
+const dropZone = document.getElementById('drop-zone');
+const fileInput = document.getElementById('file-input');
+dropZone.addEventListener('click', () => fileInput.click());
+fileInput.addEventListener('change', (e) => loadFile(e.target.files[0]));
+dropZone.addEventListener('dragover', (e) => { e.preventDefault(); });
+dropZone.addEventListener('drop', (e) => {
+  e.preventDefault();
+  if (e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]);
+});
+
+function loadFile(file) {
+  if (!file || !/\.(geojson|json)$/i.test(file.name)) { alert('请选择 .geojson 文件'); return; }
+  const r = new FileReader();
+  r.onload = (e) => { try { dropZone.classList.add('hidden'); loadGeoJSON(JSON.parse(e.target.result)); } catch(ex) { alert('解析失败: '+ex.message); } };
+  r.readAsText(file);
+}
+
+// ========== 图片画廊 ==========
+const IMAGES = [
+  { file:'images/原使用地.jpg',     label:'原使用地' },
+  { file:'images/地类.jpg',         label:'地类' },
+  { file:'images/新用地.jpg',       label:'新用地' },
+  { file:'images/工业基准利润.jpg', label:'工业基准利润' },
+  { file:'images/运输成本.jpg',     label:'运输成本' },
+  { file:'images/居民支付意愿.jpg', label:'居民支付意愿' },
+  { file:'images/通勤成本.jpg',     label:'通勤成本' },
+  { file:'images/公服效益.jpg',     label:'公共服务效益' },
+  { file:'images/绿地占比.jpg',     label:'绿地占比' },
+  { file:'images/绿地平均可达性.jpg', label:'绿地平均可达性' },
+];
+
+// 构建画廊缩略图
+(function buildGallery() {
+  const grid = document.getElementById('gallery-grid');
+  IMAGES.forEach((img, i) => {
+    const div = document.createElement('div');
+    div.className = 'gallery-thumb';
+    div.innerHTML = `<img src="${img.file}" alt="${img.label}" loading="lazy"><div class="cap">${img.label}</div>`;
+    div.addEventListener('click', () => openLightbox(i));
+    grid.appendChild(div);
+  });
+})();
+
+let lbIdx = 0;
+function openLightbox(idx) {
+  lbIdx = idx;
+  showLb();
+}
+function showLb() {
+  const img = IMAGES[lbIdx];
+  document.getElementById('lb-img').src = img.file;
+  document.getElementById('lb-cap').textContent = img.label;
+  document.getElementById('lightbox').classList.add('show');
+}
+function closeLb() { document.getElementById('lightbox').classList.remove('show'); }
+function lbPrev() { lbIdx = (lbIdx - 1 + IMAGES.length) % IMAGES.length; showLb(); }
+function lbNext() { lbIdx = (lbIdx + 1) % IMAGES.length; showLb(); }
+
+document.getElementById('lb-close').addEventListener('click', closeLb);
+document.getElementById('lb-prev').addEventListener('click', lbPrev);
+document.getElementById('lb-next').addEventListener('click', lbNext);
+document.getElementById('lightbox').addEventListener('click', function(e) {
+  if (e.target === this) closeLb();
+});
+document.addEventListener('keydown', function(e) {
+  if (!document.getElementById('lightbox').classList.contains('show')) return;
+  if (e.key === 'Escape') closeLb();
+  if (e.key === 'ArrowLeft') lbPrev();
+  if (e.key === 'ArrowRight') lbNext();
+});
+
+// 画廊面板开关
+const galleryOverlay = document.getElementById('gallery-overlay');
+document.getElementById('btn-gallery').addEventListener('click', () => {
+  galleryOverlay.classList.add('show');
+});
+document.getElementById('gallery-close').addEventListener('click', () => {
+  galleryOverlay.classList.remove('show');
+});
+galleryOverlay.addEventListener('click', function(e) {
+  if (e.target === this) galleryOverlay.classList.remove('show');
+});
+document.addEventListener('keydown', function(e) {
+  if (e.key === 'Escape' && galleryOverlay.classList.contains('show')) {
+    galleryOverlay.classList.remove('show');
+  }
+});
+
+// ========== 自动加载 ==========
+fetch('优化结果8.geojson')
+  .then(r => { if (!r.ok) throw Error('404'); return r.json(); })
+  .then(g => { dropZone.classList.add('hidden'); loadGeoJSON(g); })
+  .catch(() => console.log('未发现默认 GeoJSON，请拖放文件'));
+</script>
+</body>
+</html>
